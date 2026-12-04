@@ -14,6 +14,7 @@ import {
   IconMenu,
   IconPlus,
   IconSettings,
+  IconStar,
   IconUsers,
 } from "./icons";
 import { Wordmark } from "@/components/layout/Wordmark";
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: IconDashboard, exact: true },
   { href: "/admin/models", label: "Models", icon: IconUsers },
+  { href: "/admin/talents", label: "Talents", icon: IconStar },
   { href: "/admin/calendar", label: "Calendar", icon: IconCalendar },
   { href: "/admin/job-types", label: "Job types", icon: IconBriefcase },
   { href: "/admin/settings", label: "Settings", icon: IconSettings },
@@ -46,6 +48,10 @@ export function AdminShell({ admin, children }: AdminShellProps) {
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
+  const onTalents = pathname.startsWith("/admin/talents");
+  const createHref = onTalents ? "/admin/talents/new" : "/admin/models/new";
+  const createLabel = onTalents ? "New talent" : "New model";
+
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between px-5">
@@ -63,13 +69,9 @@ export function AdminShell({ admin, children }: AdminShellProps) {
       </div>
 
       <div className="px-3 pt-2">
-        <Link
-          href="/admin/models/new"
-          onClick={() => setOpen(false)}
-          className="admin-btn-primary h-10 w-full"
-        >
+        <Link href={createHref} onClick={() => setOpen(false)} className="admin-btn-primary h-10 w-full">
           <IconPlus width={16} height={16} />
-          New model
+          {createLabel}
         </Link>
       </div>
 
@@ -161,7 +163,7 @@ export function AdminShell({ admin, children }: AdminShellProps) {
         <Link href="/admin" aria-label="MP Admin" className="inline-flex">
           <Wordmark label="Admin" />
         </Link>
-        <Link href="/admin/models/new" aria-label="New model" className="grid size-10 place-items-center rounded-lg text-clay-light hover:bg-white/5">
+        <Link href={createHref} aria-label={createLabel} className="grid size-10 place-items-center rounded-lg text-clay-light hover:bg-white/5">
           <IconPlus />
         </Link>
       </header>

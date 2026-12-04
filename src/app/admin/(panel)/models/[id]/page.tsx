@@ -34,17 +34,22 @@ export default async function EditModelPage({ params }: PageProps<"/admin/models
 
   const images = (kind: "PORTFOLIO" | "SNAP") => model.images.filter((i) => i.kind === kind).map((i) => i.url);
 
+  const isTalent = model.division === "TALENTS";
+  const listHref = isTalent ? "/admin/talents" : "/admin/models";
+
   return (
     <>
-      <Link href="/admin/models" className="mb-4 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white">
-        <IconArrowLeft width={16} height={16} /> Models
+      <Link href={listHref} className="mb-4 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white">
+        <IconArrowLeft width={16} height={16} /> {isTalent ? "Talents" : "Models"}
       </Link>
       <PageHeader
         actions={
-          <Link href={`/admin/models/${model.id}/composite`} className="admin-btn-ghost h-10">
-            <IconImage width={16} height={16} />
-            Create Composite Card
-          </Link>
+          !isTalent ? (
+            <Link href={`/admin/models/${model.id}/composite`} className="admin-btn-ghost h-10">
+              <IconImage width={16} height={16} />
+              Create Composite Card
+            </Link>
+          ) : undefined
         }
         title={fullName(model)}
         description={`${categoryLabel(model)} · last updated ${model.updatedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}
@@ -68,6 +73,7 @@ export default async function EditModelPage({ params }: PageProps<"/admin/models
       <ModelForm
         id={model.id}
         slug={model.slug}
+        lockDivision={isTalent ? "TALENTS" : undefined}
         suggestions={suggestions}
         initial={{
           firstName: model.firstName,

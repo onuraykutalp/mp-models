@@ -16,8 +16,12 @@ export default async function AdminModelsPage({ searchParams }: PageProps<"/admi
     typeof category === "string" ? category : undefined,
     typeof board === "string" ? board : undefined,
   );
+  // Talents have their own admin section — ignore talent deep-links here.
+  const initialCategory = initial.division?.key === "TALENTS" ? undefined : initial.division?.key;
+  const initialBoard = initialCategory ? initial.board?.key : undefined;
 
   const models = await prisma.model.findMany({
+    where: { division: { not: "TALENTS" } },
     orderBy: [{ updatedAt: "desc" }],
     select: {
       id: true,
@@ -41,7 +45,7 @@ export default async function AdminModelsPage({ searchParams }: PageProps<"/admi
     <>
       <PageHeader
         title="Models"
-        description={`${models.length} models and talents across all boards`}
+        description={`${models.length} models across Women, Men and Kids`}
         actions={
           <Link href="/admin/models/new" className="admin-btn-primary">
             <IconPlus width={16} height={16} />
@@ -50,13 +54,14 @@ export default async function AdminModelsPage({ searchParams }: PageProps<"/admi
         }
       />
       <ModelsBoard
+        scope="models"
         models={models.map(({ _count, updatedAt, ...m }) => ({
           ...m,
           media: _count.images + _count.videos,
           updatedAt: updatedAt.toISOString(),
         }))}
-        initialCategory={initial.division?.key}
-        initialBoard={initial.board?.key}
+        initialCategory={initialCategory}
+        initialBoard={initialBoard}
         savedName={typeof saved === "string" ? saved : undefined}
       />
     </>

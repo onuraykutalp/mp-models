@@ -317,7 +317,8 @@ export async function saveModel(id: string | null, _prev: FormState, fd: FormDat
   }
 
   revalidatePath("/", "layout");
-  redirect(`/admin/models?saved=${encodeURIComponent(name)}`);
+  const list = fields.division === "TALENTS" ? "/admin/talents" : "/admin/models";
+  redirect(`${list}?saved=${encodeURIComponent(name)}`);
 }
 
 export async function deleteModel(id: string) {

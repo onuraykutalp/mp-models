@@ -140,7 +140,10 @@ export default async function DashboardPage() {
         <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {DIVISIONS.map((d) => (
             <li key={d.key} className="rounded-xl border border-white/[0.06] p-3 transition-colors hover:border-white/15">
-              <Link href={`/admin/models?category=${d.slug}`} className="group block">
+              <Link
+                href={d.key === "TALENTS" ? "/admin/talents" : `/admin/models?category=${d.slug}`}
+                className="group block"
+              >
                 <span className="flex items-center gap-2 text-xs text-zinc-400 group-hover:text-white">
                   <span className={`size-2 rounded-full ${DIVISION_COLORS[d.key]}`} />
                   {d.label}
@@ -152,7 +155,11 @@ export default async function DashboardPage() {
                   {d.boards.map((b) => (
                     <li key={b}>
                       <Link
-                        href={`/admin/models?category=${d.slug}&board=${BOARDS[b].slug}`}
+                        href={
+                          d.key === "TALENTS"
+                            ? `/admin/talents?board=${BOARDS[b].slug}`
+                            : `/admin/models?category=${d.slug}&board=${BOARDS[b].slug}`
+                        }
                         className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
                       >
                         {BOARDS[b].label}

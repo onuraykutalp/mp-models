@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ModelForm } from "@/components/admin/ModelForm";
 import { EMPTY_MODEL } from "@/lib/model-form";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -18,15 +19,17 @@ export default async function NewModelPage({ searchParams }: PageProps<"/admin/m
     typeof boardSlug === "string" ? boardSlug : undefined,
   );
 
+  // Talents are created from /admin/talents/new.
+  if (division?.key === "TALENTS") {
+    redirect(`/admin/talents/new${board ? `?board=${board.slug}` : ""}`);
+  }
+
   return (
     <>
       <Link href="/admin/models" className="mb-4 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white">
         <IconArrowLeft width={16} height={16} /> Models
       </Link>
-      <PageHeader
-        title={division?.key === "TALENTS" ? "New talent" : "New model"}
-        description="Fill in the profile, details and media. You can save it as a draft first."
-      />
+      <PageHeader title="New model" description="Fill in the profile, details and media. You can save it as a draft first." />
       <ModelForm
         initial={{
           ...EMPTY_MODEL,

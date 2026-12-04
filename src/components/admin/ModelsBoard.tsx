@@ -39,16 +39,23 @@ const fold = (s: string) => s.toLocaleLowerCase("en").normalize("NFD").replace(/
 
 interface ModelsBoardProps {
   models: BoardModel[];
+  /** When "talents", the board is locked to the Talents division and copy says talent. */
+  scope?: "models" | "talents";
   initialCategory?: Division;
   initialBoard?: Board;
   savedName?: string;
 }
 
-export function ModelsBoard({ models, initialCategory, initialBoard, savedName }: ModelsBoardProps) {
+export function ModelsBoard({ models, scope = "models", initialCategory, initialBoard, savedName }: ModelsBoardProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const isTalents = scope === "talents";
+  const noun = isTalents ? "talent" : "model";
+  const basePath = isTalents ? "/admin/talents" : "/admin/models";
   const [query, setQuery] = useState("");
-  const [category, setCategoryState] = useState<Division | "ALL">(initialCategory ?? "ALL");
+  const [category, setCategoryState] = useState<Division | "ALL">(
+    isTalents ? "TALENTS" : (initialCategory && initialCategory !== "TALENTS" ? initialCategory : "ALL"),
+  );
   const [board, setBoard] = useState<Board | "ALL">(initialBoard ?? "ALL");
   const setCategory = (next: Division | "ALL") => {
     setCategoryState(next);
@@ -91,14 +98,27 @@ export function ModelsBoard({ models, initialCategory, initialBoard, savedName }
     );
   }, [models, category, board, status, deferredQuery]);
 
-  const tabs = [{ key: "ALL" as const, label: "All", count: models.length }, ...DIVISIONS.map((d) => ({ key: d.key, label: d.label, count: counts[d.key] ?? 0 }))];
-  const activeDivision = category === "ALL" ? undefined : divisionInfo(category);
+  const modelDivisions = DIVISIONS.filter((d) => d.key !== "TALENTS");
+  const tabs = isTalents
+    ? []
+    : [{ key: "ALL" as const, label: "All", count: models.length }, ...modelDivisions.map((d) => ({ key: d.key, label: d.label, count: counts[d.key] ?? 0 }))];
+  const activeDivision = isTalents ? divisionInfo("TALENTS") : category === "ALL" ? undefined : divisionInfo(category);
   const boardTabs = activeDivision?.boards.length
     ? [
         { key: "ALL" as const, label: `All ${activeDivision.label}`, count: counts[activeDivision.key] ?? 0 },
         ...activeDivision.boards.map((b) => ({ key: b, label: BOARDS[b].label, count: counts[`${activeDivision.key}:${b}`] ?? 0 })),
       ]
     : [];
+  const newHref =
+    board !== "ALL"
+      ? `${basePath}/new?board=${BOARDS[board].slug}`
+      : isTalents
+        ? `${basePath}/new`
+        : category !== "ALL"
+          ? `${basePath}/new?category=${divisionInfo(category).slug}`
+          : `${basePath}/new`;
+  const newLabel =
+    board !== "ALL" ? `New ${BOARDS[board].label.replace(/s$/, "")}` : isTalents ? "New talent" : "New model";
 
   return (
     <div>
@@ -108,26 +128,28 @@ export function ModelsBoard({ models, initialCategory, initialBoard, savedName }
         </div>
       )}
 
-      <div className="scrollbar-none -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setCategory(t.key)}
-            aria-pressed={category === t.key}
-            className={cn(
-              "flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
-              category === t.key ? "bg-white text-paper" : "text-zinc-400 hover:bg-white/[0.06] hover:text-white",
-            )}
-          >
-            {t.label}
-            <span className={cn("text-xs tabular-nums", category === t.key ? "text-zinc-500" : "text-zinc-600")}>{t.count}</span>
-          </button>
-        ))}
-      </div>
+      {tabs.length > 0 && (
+        <div className="scrollbar-none -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setCategory(t.key)}
+              aria-pressed={category === t.key}
+              className={cn(
+                "flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
+                category === t.key ? "bg-white text-paper" : "text-zinc-400 hover:bg-white/[0.06] hover:text-white",
+              )}
+            >
+              {t.label}
+              <span className={cn("text-xs tabular-nums", category === t.key ? "text-zinc-500" : "text-zinc-600")}>{t.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {boardTabs.length > 0 && (
-        <div className="scrollbar-none -mx-4 mt-3 flex gap-1 overflow-x-auto border-b border-white/[0.06] px-4 sm:mx-0 sm:px-0">
+        <div className={cn("scrollbar-none -mx-4 flex gap-1 overflow-x-auto border-b border-white/[0.06] px-4 sm:mx-0 sm:px-0", tabs.length > 0 && "mt-3")}>
           {boardTabs.map((t) => (
             <button
               key={t.key}
@@ -149,7 +171,7 @@ export function ModelsBoard({ models, initialCategory, initialBoard, savedName }
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="relative flex-1">
-          <span className="sr-only">Search models</span>
+          <span className="sr-only">Search {noun}s</span>
           <IconSearch className="pointer-events-none absolute inset-y-0 left-3.5 my-auto text-zinc-500" width={16} height={16} />
           <input
             type="search"
@@ -182,10 +204,12 @@ export function ModelsBoard({ models, initialCategory, initialBoard, savedName }
           <span className="grid size-12 place-items-center rounded-2xl bg-white/[0.05] text-zinc-500">
             <IconUsers />
           </span>
-          <p className="mt-4 font-medium">No models found</p>
-          <p className="mt-1 text-sm text-zinc-500">Try a different search or filter, or add a new model.</p>
-          <Link href="/admin/models/new" className="admin-btn-ghost mt-5">
-            New model
+          <p className="mt-4 font-medium">No {noun}s found</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            Try a different search or filter, or add a new {noun}.
+          </p>
+          <Link href={newHref} className="admin-btn-ghost mt-5">
+            {newLabel}
           </Link>
         </div>
       ) : (

@@ -35,16 +35,28 @@ const BOARD_SPECIALTY_HINTS: Partial<Record<Board, string>> = {
   DANCER: "Contemporary, Commercial, Hip-Hop",
 };
 
+/** Soft guidance shown under Social & reach for each talent board. */
+const TALENT_SOCIAL_HINTS: Partial<Record<Board, string>> = {
+  INFLUENCER: "Instagram, TikTok and follower count are the main signals clients look at.",
+  UGC_CREATOR: "TikTok and Instagram matter most — add a follower count if you have it.",
+  MAKEUP_ARTIST: "Specialties and Instagram are usually enough; website is optional.",
+  PHOTOGRAPHER: "A website or portfolio link helps bookers share their work.",
+  HAIR_STYLIST: "Specialties and Instagram are the key fields for session work.",
+  DANCER: "Add a showreel under Videos and specialties for style (contemporary, commercial…).",
+};
+
 interface ModelFormProps {
   id?: string;
   slug?: string;
+  /** When set (e.g. from /admin/talents/new), category pills are locked to that division. */
+  lockDivision?: Division;
   initial: ModelFormValues;
   suggestions: { hair: string[]; eyes: string[] };
 }
 
 const initialState: FormState = { status: "idle" };
 
-export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
+export function ModelForm({ id, slug, lockDivision, initial, suggestions }: ModelFormProps) {
   const [values, setValues] = useState(initial);
   const [portfolio, setPortfolio] = useState(initial.portfolio);
   const [snaps, setSnaps] = useState(initial.snaps);
@@ -108,7 +120,10 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
 
   const division = divisionInfo(values.division);
   const isTalent = !division.measured;
+  const listHref = isTalent ? "/admin/talents" : "/admin/models";
+  const divisionChoices = lockDivision ? DIVISIONS.filter((d) => d.key === lockDivision) : DIVISIONS;
   const changeDivision = (key: Division) => {
+    if (lockDivision && key !== lockDivision) return;
     const next = divisionInfo(key);
     set("division", key);
     if (!values.board || !next.boards.includes(values.board)) set("board", next.boards[0] ?? "");
@@ -139,33 +154,44 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
         <div className="space-y-6">
           {state.status === "error" && state.message && <Notice status="error" message={state.message} />}
 
-          <Section icon={<IconUsers width={16} height={16} />} title="Profile" description="Name, board and a short bio for the model page.">
+          <Section
+            icon={<IconUsers width={16} height={16} />}
+            title="Profile"
+            description={
+              isTalent
+                ? "Name, talent category and a short bio for their page."
+                : "Name, board and a short bio for the model page."
+            }
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="First name" autoComplete="off" {...input("firstName")} />
               <Field label="Last name" autoComplete="off" {...input("lastName")} />
 
-              <fieldset className="sm:col-span-2">
-                <legend className="admin-label">Category</legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {DIVISIONS.map((d) => (
-                    <PillOption
-                      key={d.key}
-                      name="division"
-                      value={d.key}
-                      checked={values.division === d.key}
-                      onChange={() => changeDivision(d.key)}
-                      className="h-11 text-sm"
-                    >
-                      {d.label}
-                    </PillOption>
-                  ))}
-                </div>
-                <FieldMessage error={errors.division} />
-              </fieldset>
+              {!lockDivision && (
+                <fieldset className="sm:col-span-2">
+                  <legend className="admin-label">Category</legend>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {divisionChoices.map((d) => (
+                      <PillOption
+                        key={d.key}
+                        name="division"
+                        value={d.key}
+                        checked={values.division === d.key}
+                        onChange={() => changeDivision(d.key)}
+                        className="h-11 text-sm"
+                      >
+                        {d.label}
+                      </PillOption>
+                    ))}
+                  </div>
+                  <FieldMessage error={errors.division} />
+                </fieldset>
+              )}
+              {lockDivision && <input type="hidden" name="division" value={lockDivision} />}
 
               {division.boards.length > 0 && (
                 <fieldset className="sm:col-span-2">
-                  <legend className="admin-label">{division.label} board</legend>
+                  <legend className="admin-label">{isTalent ? "Talent category" : `${division.label} board`}</legend>
                   <div className="flex flex-wrap gap-2">
                     {division.boards.map((b) => (
                       <PillOption
@@ -184,7 +210,16 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
                 </fieldset>
               )}
 
-              <input type="hidden" name="city" value={values.city} />
+              {isTalent ? (
+                <Field
+                  label="Based in"
+                  placeholder="Istanbul"
+                  hint="City shown on their talent card"
+                  {...input("city")}
+                />
+              ) : (
+                <input type="hidden" name="city" value={values.city} />
+              )}
               <input type="hidden" name="locationCity" value="" />
               <Field label="Country" placeholder="Turkey" hint="Nationality / country of origin" {...input("nationality")} />
 
@@ -213,8 +248,13 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
 
           <Section
             icon={<IconLink width={16} height={16} />}
-            title="Social & reach"
-            description={isTalent ? "Handles, audience and expertise shown on the talent page." : "Social handles shown on the model page."}
+            title={isTalent ? "Social, reach & specialties" : "Social & reach"}
+            description={
+              isTalent
+                ? (values.board && TALENT_SOCIAL_HINTS[values.board]) ||
+                  "Handles, audience and expertise shown on the talent page."
+                : "Social handles shown on the model page."
+            }
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Instagram" placeholder="@username" hint="Optional" {...input("instagram")} />
@@ -224,10 +264,23 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
                 type="number"
                 inputMode="numeric"
                 placeholder="125000"
-                hint={followersNumber > 0 ? `Shown as ${compactNumber(followersNumber)}` : "Optional — total audience"}
+                hint={
+                  followersNumber > 0
+                    ? `Shown as ${compactNumber(followersNumber)}`
+                    : values.board === "INFLUENCER" || values.board === "UGC_CREATOR"
+                      ? "Recommended for influencers and UGC creators"
+                      : "Optional — total audience"
+                }
                 {...input("followers")}
               />
-              <Field label="Website" type="url" inputMode="url" placeholder="portfolio.com" hint="Optional" {...input("website")} />
+              <Field
+                label="Website"
+                type="url"
+                inputMode="url"
+                placeholder="portfolio.com"
+                hint={values.board === "PHOTOGRAPHER" ? "Recommended for photographers" : "Optional"}
+                {...input("website")}
+              />
               {isTalent && (
                 <div className="sm:col-span-2">
                   <Field
@@ -331,61 +384,72 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
             </div>
           </Section>
 
-          <Section
-            icon={<span className="text-xs font-bold">cm</span>}
-            title="Measurements"
-            description={
-              isTalent
-                ? "Optional for talents — fill in only if they also model."
-                : "Optional. Metric values — the website converts them to feet and inches."
-            }
-          >
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-              <Field
-                label="Height"
-                type="number"
-                inputMode="numeric"
-                suffix="cm"
-                hint={heightNumber >= 50 ? cmToFeet(heightNumber) : " "}
-                {...input("height")}
-              />
-              <Field label={chestLabel} type="number" inputMode="numeric" suffix="cm" {...input("bust")} error={errors.bust?.replace("Bust", chestLabel)} />
-              <Field label="Waist" type="number" inputMode="numeric" suffix="cm" {...input("waist")} />
-              <Field label="Hips" type="number" inputMode="numeric" suffix="cm" {...input("hips")} />
-              <Field label="Shoes" type="number" inputMode="decimal" step="0.5" suffix="EU" {...input("shoes")} />
-            </div>
-          </Section>
-
-          <Section
-            icon={<IconCamera width={16} height={16} />}
-            title="Appearance"
-            description={isTalent ? "Optional for talents. Used for filtering on the website." : "Optional. Used for filtering on the website."}
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(["hair", "eyes"] as const).map((key) => (
-                <div key={key}>
-                  <Field label={key === "hair" ? "Hair" : "Eyes"} placeholder={key === "hair" ? "Dark Brown" : "Hazel"} {...input(key)} />
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {suggestions[key].slice(0, 8).map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => set(key, s)}
-                        className={cn(
-                          "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                          values[key] === s
-                            ? "border-clay-light/60 bg-clay/15 text-white"
-                            : "border-white/10 text-zinc-400 hover:border-white/25 hover:text-zinc-200",
-                        )}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
+          {!isTalent && (
+            <>
+              <Section
+                icon={<span className="text-xs font-bold">cm</span>}
+                title="Measurements"
+                description="Optional. Metric values — the website converts them to feet and inches."
+              >
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                  <Field
+                    label="Height"
+                    type="number"
+                    inputMode="numeric"
+                    suffix="cm"
+                    hint={heightNumber >= 50 ? cmToFeet(heightNumber) : " "}
+                    {...input("height")}
+                  />
+                  <Field label={chestLabel} type="number" inputMode="numeric" suffix="cm" {...input("bust")} error={errors.bust?.replace("Bust", chestLabel)} />
+                  <Field label="Waist" type="number" inputMode="numeric" suffix="cm" {...input("waist")} />
+                  <Field label="Hips" type="number" inputMode="numeric" suffix="cm" {...input("hips")} />
+                  <Field label="Shoes" type="number" inputMode="decimal" step="0.5" suffix="EU" {...input("shoes")} />
                 </div>
-              ))}
-            </div>
-          </Section>
+              </Section>
+
+              <Section
+                icon={<IconCamera width={16} height={16} />}
+                title="Appearance"
+                description="Optional. Used for filtering on the website."
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(["hair", "eyes"] as const).map((key) => (
+                    <div key={key}>
+                      <Field label={key === "hair" ? "Hair" : "Eyes"} placeholder={key === "hair" ? "Dark Brown" : "Hazel"} {...input(key)} />
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {suggestions[key].slice(0, 8).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => set(key, s)}
+                            className={cn(
+                              "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                              values[key] === s
+                                ? "border-clay-light/60 bg-clay/15 text-white"
+                                : "border-white/10 text-zinc-400 hover:border-white/25 hover:text-zinc-200",
+                            )}
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            </>
+          )}
+          {isTalent && (
+            <>
+              <input type="hidden" name="height" value={values.height} />
+              <input type="hidden" name="bust" value={values.bust} />
+              <input type="hidden" name="waist" value={values.waist} />
+              <input type="hidden" name="hips" value={values.hips} />
+              <input type="hidden" name="shoes" value={values.shoes} />
+              <input type="hidden" name="hair" value={values.hair} />
+              <input type="hidden" name="eyes" value={values.eyes} />
+            </>
+          )}
 
           <Section
             icon={<IconLock width={16} height={16} />}
@@ -412,26 +476,38 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
             items={portfolio}
             onChange={(next) => { markEdited("portfolio"); setPortfolio(next); }}
             title="Portfolio"
-            description="Editorial and campaign images. Drag to reorder — the first image is the cover."
+            description={
+              isTalent
+                ? "Work samples and portraits. Drag to reorder — the first image is the cover."
+                : "Editorial and campaign images. Drag to reorder — the first image is the cover."
+            }
             icon={<IconImage width={16} height={16} />}
             coverLabel="Cover"
             error={errors.portfolio}
           />
-          <MediaManager
-            kind="image"
-            items={snaps}
-            onChange={(next) => { markEdited("snaps"); setSnaps(next); }}
-            title="Snaps"
-            description="Natural, unretouched digitals — no makeup, plain background."
-            icon={<IconCamera width={16} height={16} />}
-            error={errors.snaps}
-          />
+          {!isTalent && (
+            <MediaManager
+              kind="image"
+              items={snaps}
+              onChange={(next) => { markEdited("snaps"); setSnaps(next); }}
+              title="Snaps"
+              description="Natural, unretouched digitals — no makeup, plain background."
+              icon={<IconCamera width={16} height={16} />}
+              error={errors.snaps}
+            />
+          )}
           <MediaManager
             kind="video"
             items={videos}
             onChange={(next) => { markEdited("videos"); setVideos(next); }}
             title="Videos"
-            description="Runway, intro or casting videos. Upload a file or paste a link."
+            description={
+              values.board === "DANCER"
+                ? "Showreel and performance clips — recommended for dancers. Upload a file or paste a link."
+                : isTalent
+                  ? "Intro, campaign or showreel videos. Upload a file or paste a link."
+                  : "Runway, intro or casting videos. Upload a file or paste a link."
+            }
             icon={<IconVideo width={16} height={16} />}
             error={errors.videos}
           />
@@ -504,7 +580,7 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
           </div>
 
           <div className="hidden gap-2 xl:flex">
-            <Link href="/admin/models" className="admin-btn-ghost h-11 flex-1">
+            <Link href={listHref} className="admin-btn-ghost h-11 flex-1">
               Cancel
             </Link>
             <SubmitButton pending={pending} className="h-11 flex-[2]">
@@ -537,7 +613,7 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
                     onClick={() =>
                       startTransition(async () => {
                         await deleteModel(id);
-                        router.push("/admin/models");
+                        router.push(listHref);
                       })
                     }
                     className="font-semibold text-red-400 hover:text-red-300"
@@ -551,7 +627,7 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
                   onClick={() => setDeleting(true)}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-red-400"
                 >
-                  <IconTrash width={14} height={14} /> Delete model
+                  <IconTrash width={14} height={14} /> Delete {isTalent ? "talent" : "model"}
                 </button>
               )}
             </div>
@@ -564,7 +640,7 @@ export function ModelForm({ id, slug, initial, suggestions }: ModelFormProps) {
           <span className="hidden flex-1 truncate text-xs text-zinc-500 sm:block">
             {dirty ? "Unsaved changes" : "All changes saved"}
           </span>
-          <Link href="/admin/models" className="admin-btn-ghost h-11 flex-1 sm:flex-none">
+          <Link href={listHref} className="admin-btn-ghost h-11 flex-1 sm:flex-none">
             Cancel
           </Link>
           <SubmitButton pending={pending} className="h-11 flex-[2] sm:flex-none">

@@ -76,13 +76,15 @@ export default async function DashboardPage() {
   const inbox = [
     ...applications.map((a) => ({
       id: `a-${a.id}`,
+      href: `/admin/scouted/${a.id}`,
       icon: IconInbox,
       title: `${a.firstName} ${a.lastName}`,
-      detail: `Application · ${a.height} cm · ${a.city}`,
+      detail: `Get Scouted · ${a.height} cm · ${a.city}`,
       date: a.createdAt,
     })),
     ...recentBookings.map((b) => ({
       id: `b-${b.id}`,
+      href: undefined as string | undefined,
       icon: IconCalendar,
       title: b.company,
       detail: `Booking request · ${b._count.models} model${b._count.models === 1 ? "" : "s"}`,
@@ -206,7 +208,12 @@ export default async function DashboardPage() {
         </section>
 
         <section className="admin-card p-5 sm:p-6 lg:col-span-2">
-          <h2 className="font-semibold">Inbox</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Inbox</h2>
+            <Link href="/admin/scouted" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-white">
+              Get Scouted <IconArrowRight width={14} height={14} />
+            </Link>
+          </div>
           {inbox.length === 0 ? (
             <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-white/10 px-4 py-10 text-center">
               <IconMail className="text-zinc-600" width={24} height={24} />
@@ -215,18 +222,31 @@ export default async function DashboardPage() {
             </div>
           ) : (
             <ul className="mt-4 space-y-1">
-              {inbox.map(({ id, icon: Icon, title, detail, date }) => (
-                <li key={id} className="flex items-center gap-3 rounded-xl py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-zinc-400">
-                    <Icon width={16} height={16} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{title}</span>
-                    <span className="block truncate text-xs text-zinc-500">{detail}</span>
-                  </span>
-                  <span className="shrink-0 text-xs text-zinc-500">{timeAgo(date)}</span>
-                </li>
-              ))}
+              {inbox.map(({ id, href, icon: Icon, title, detail, date }) => {
+                const row = (
+                  <>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-zinc-400">
+                      <Icon width={16} height={16} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{title}</span>
+                      <span className="block truncate text-xs text-zinc-500">{detail}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-zinc-500">{timeAgo(date)}</span>
+                  </>
+                );
+                return (
+                  <li key={id}>
+                    {href ? (
+                      <Link href={href} className="flex items-center gap-3 rounded-xl py-2.5 hover:bg-white/[0.03]">
+                        {row}
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3 rounded-xl py-2.5">{row}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

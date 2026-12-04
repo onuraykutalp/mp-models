@@ -4,8 +4,8 @@ import { ApplicationForm } from "@/components/forms/ApplicationForm";
 import { unsplash } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Become a Model",
-  description: "Apply to MP Models. No experience needed — just send us a few natural photos.",
+  title: "Get Scouted",
+  description: "Apply to Three15 Management. No experience needed — send us a few natural photos.",
 };
 
 const requirements = [

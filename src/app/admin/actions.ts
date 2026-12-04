@@ -559,3 +559,16 @@ export async function deleteModelJob(id: string) {
   await prisma.modelJob.delete({ where: { id } });
   revalidateJobs(job.modelId);
 }
+
+const APPLICATION_STATUSES = ["PENDING", "REVIEWING", "ACCEPTED", "REJECTED"] as const;
+
+export async function setApplicationStatus(fd: FormData) {
+  await requireAdmin();
+  const id = String(fd.get("id") ?? "");
+  const status = String(fd.get("status") ?? "");
+  if (!id || !APPLICATION_STATUSES.includes(status as (typeof APPLICATION_STATUSES)[number])) return;
+  await prisma.application.update({ where: { id }, data: { status: status as (typeof APPLICATION_STATUSES)[number] } });
+  revalidatePath("/admin/scouted");
+  revalidatePath(`/admin/scouted/${id}`);
+  revalidatePath("/admin");
+}

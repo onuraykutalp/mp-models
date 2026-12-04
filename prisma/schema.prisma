@@ -207,6 +207,8 @@ model Application {
   city      String
   instagram String?
   message   String?           @db.Text
+  /// Public upload URLs, JSON array. Shown in admin and linked from the notification email.
+  photos    String            @default("[]") @db.Text
   status    ApplicationStatus @default(PENDING)
   createdAt DateTime          @default(now())
 }

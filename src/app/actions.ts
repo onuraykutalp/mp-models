@@ -1,8 +1,11 @@
 "use server";
 
 import type { FormState } from "@/types";
+import { sendScoutApplication } from "@/lib/mail";
 import { hasDatabase } from "@/lib/queries";
 import { HONEYPOT_FIELD, clientIp, isHoneypotTripped, rateLimit } from "@/lib/security";
+
+const PHOTO_RE = /^\/uploads\/images\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|avif)$/;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CHECK_FORM = "Please check the form.";
@@ -48,9 +51,21 @@ export async function submitApplication(_prev: FormState, fd: FormData): Promise
   checkEmail(fd, errors);
 
   const height = Number(str(fd, "height"));
-  if (str(fd, "height") && (!Number.isFinite(height) || height < 140 || height > 220)) {
-    errors.height = "Height must be between 140 and 220 cm.";
+  if (str(fd, "height") && (!Number.isFinite(height) || height < 90 || height > 220)) {
+    errors.height = "Height must be between 90 and 220 cm.";
   }
+  let photos: string[] = [];
+  try {
+    const parsed = JSON.parse(str(fd, "photos") || "[]");
+    if (!Array.isArray(parsed) || parsed.some((url) => typeof url !== "string" || !PHOTO_RE.test(url))) {
+      errors.photos = "Upload your photos again.";
+    } else {
+      photos = parsed.slice(0, 3);
+    }
+  } catch {
+    errors.photos = "Upload your photos again.";
+  }
+  if (!errors.photos && photos.length < 1) errors.photos = "Add at least one photo — a headshot, profile or full-length shot.";
   if (!fd.get("consent")) errors.consent = "You need to give your consent to continue.";
   if (Object.keys(errors).length) return { status: "error", message: CHECK_FORM, errors };
 
@@ -65,10 +80,12 @@ export async function submitApplication(_prev: FormState, fd: FormData): Promise
     city: str(fd, "city"),
     instagram: str(fd, "instagram") || null,
     message: str(fd, "message") || null,
+    photos: JSON.stringify(photos),
   };
 
   try {
-    await persist(async () => (await db()).application.create({ data }), "Model application", data);
+    const created = await (await db()).application.create({ data });
+    await sendScoutApplication({ ...created, photos });
     return {
       status: "success",
       message: "We've received your application! Our scouting team will get back to you within 10 business days.",

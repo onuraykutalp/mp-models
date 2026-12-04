@@ -1,14 +1,45 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { submitApplication } from "@/app/actions";
 import { useFormAction } from "@/hooks/useFormAction";
 import { FormMessage, Input, Select, SubmitButton, Textarea } from "./Field";
 import { Honeypot } from "./Honeypot";
 
+const MAX_PHOTOS = 3;
+
 export function ApplicationForm() {
   const { state, onSubmit, pending } = useFormAction(submitApplication);
   const e = state.errors ?? {};
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string>();
+
+  const addPhotos = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setPhotoError(undefined);
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) return setPhotoError("You can add up to 3 photos.");
+    setUploading(true);
+    try {
+      for (const file of Array.from(files).slice(0, room)) {
+        const body = new FormData();
+        body.append("file", file);
+        const res = await fetch("/api/apply/photo", { method: "POST", body });
+        const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+        if (!res.ok || !json?.url) {
+          setPhotoError(json?.error || "That photo could not be uploaded.");
+          break;
+        }
+        setPhotos((list) => (list.includes(json.url!) || list.length >= MAX_PHOTOS ? list : [...list, json.url!]));
+      }
+    } catch {
+      setPhotoError("That photo could not be uploaded.");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   if (state.status === "success") {
     return (
@@ -49,7 +80,7 @@ export function ApplicationForm() {
         <legend className="font-display mb-8 text-3xl">
           <span className="mr-3 text-stone">02</span>Profile
         </legend>
-        <Input label="Height (cm)" name="height" type="number" inputMode="numeric" min={140} max={220} error={e.height} />
+        <Input label="Height (cm)" name="height" type="number" inputMode="numeric" min={90} max={220} error={e.height} />
         <Input label="City" name="city" autoComplete="address-level2" error={e.city} />
         <Input label="Instagram (optional)" name="instagram" placeholder="@username" className="sm:col-span-2" />
         <Textarea
@@ -58,12 +89,42 @@ export function ApplicationForm() {
           placeholder="Your experience, hobbies, why you want to model..."
           className="sm:col-span-2"
         />
-        <div className="rounded-sm border border-dashed border-ink/25 p-6 text-sm text-stone sm:col-span-2">
-          <p className="font-semibold text-ink">Photos</p>
-          <p className="mt-1">
-            File uploads are disabled in this demo. In production, this area will accept a headshot, a profile shot and
-            a full-length photo.
-          </p>
+        <div className="sm:col-span-2">
+          <input type="hidden" name="photos" value={JSON.stringify(photos)} />
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-stone uppercase">Photos</p>
+          <p className="mt-2 text-sm text-stone">One to three natural photos: a headshot, a profile and a full-length shot. JPG, PNG or WebP, up to 8 MB each.</p>
+          <ul className="mt-4 flex flex-wrap gap-3">
+            {photos.map((url) => (
+              <li key={url} className="relative size-24 overflow-hidden border border-line">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt="" className="size-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setPhotos((list) => list.filter((item) => item !== url))}
+                  className="absolute top-1 right-1 bg-ink/80 px-1.5 text-[10px] font-semibold text-paper"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          {photos.length < MAX_PHOTOS && (
+            <label className="mt-4 inline-flex h-11 cursor-pointer items-center border border-dashed border-ink/30 px-4 text-sm font-semibold hover:border-ink">
+              {uploading ? "Uploading…" : "Add photos"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                multiple
+                className="sr-only"
+                disabled={uploading || pending}
+                onChange={(event) => {
+                  void addPhotos(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          )}
+          {(photoError || e.photos) && <p className="mt-2 text-xs text-clay">{photoError || e.photos}</p>}
         </div>
       </fieldset>
 

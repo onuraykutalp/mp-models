@@ -24,17 +24,18 @@ const escapeHtml = (value: string) =>
 
 const absolute = (url: string) => (url.startsWith("http") ? url : `${SITE}${url}`);
 
-/** Sends the application to the agency inbox. Returns false when SMTP is not configured or the send fails. */
+/** Sends the application to the agency inbox. Prefers the Resend HTTPS API (SMTP port 587 is blocked on the droplet). */
 export async function sendScoutApplication(app: ScoutApplicationMail): Promise<boolean> {
+  const to = process.env.SCOUT_TO || "info@three15management.com";
+
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
-  if (!host || !user || !pass) {
-    console.error("[mail] SMTP_HOST, SMTP_USER and SMTP_PASS are not set — application saved, email not sent.");
+  const resendKey = process.env.RESEND_API_KEY;
+  if (!resendKey && (!host || !user || !pass)) {
+    console.error("[mail] RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS are not set — application saved, email not sent.");
     return false;
   }
-
-  const to = process.env.SCOUT_TO || "info@three15management.com";
   const port = Number(process.env.SMTP_PORT || 587);
   const name = `${app.firstName} ${app.lastName}`.trim();
   const born = app.birthDate.toISOString().slice(0, 10);
@@ -87,21 +88,29 @@ export async function sendScoutApplication(app: ScoutApplicationMail): Promise<b
     <p style="margin-top:28px"><a href="${escapeHtml(adminUrl)}" style="color:#a4502f">Open in admin</a></p>
   </div>`;
 
+  const subject = `Get Scouted — ${name}`;
+  const from = process.env.SMTP_FROM || `"Three15 Management" <info@three15management.com>`;
+
   try {
+    if (resendKey) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to, reply_to: app.email, subject, text, html }),
+      });
+      if (!res.ok) {
+        console.error("[mail] resend failed", res.status, await res.text());
+        return false;
+      }
+      return true;
+    }
     const transport = nodemailer.createTransport({
-      host,
+      host: host!,
       port,
       secure: port === 465,
-      auth: { user, pass },
+      auth: { user: user!, pass: pass! },
     });
-    await transport.sendMail({
-      from: process.env.SMTP_FROM || `"Three15 Management" <${user}>`,
-      to,
-      replyTo: app.email,
-      subject: `Get Scouted — ${name}`,
-      text,
-      html,
-    });
+    await transport.sendMail({ from, to, replyTo: app.email, subject, text, html });
     return true;
   } catch (error) {
     console.error("[mail] scout application failed", error);

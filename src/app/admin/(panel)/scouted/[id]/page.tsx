@@ -17,7 +17,8 @@ const LABEL: Record<(typeof STATUSES)[number], string> = {
   REJECTED: "Declined",
 };
 
-const photosOf = (raw: string) => {
+const photosOf = (raw: string | null) => {
+  if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((url): url is string => typeof url === "string") : [];

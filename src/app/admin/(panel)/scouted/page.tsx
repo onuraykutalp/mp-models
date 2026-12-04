@@ -17,7 +17,8 @@ const LABEL: Record<Status, string> = {
   REJECTED: "Declined",
 };
 
-const photoCount = (raw: string) => {
+const photoCount = (raw: string | null) => {
+  if (!raw) return 0;
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.length : 0;

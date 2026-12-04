@@ -155,3 +155,20 @@
     transform: none;
   }
 }
+
+/* Admin on touch devices: 16px fields stop iOS Safari zooming in on focus; keep the app feeling native. */
+@media (pointer: coarse) {
+  .admin-light input:not([type="checkbox"]):not([type="radio"]),
+  .admin-light select,
+  .admin-light textarea {
+    font-size: 16px;
+  }
+  .admin-light {
+    overscroll-behavior-y: none;
+    -webkit-touch-callout: none;
+  }
+  .admin-light input,
+  .admin-light textarea {
+    -webkit-touch-callout: default;
+  }
+}

@@ -635,7 +635,7 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
         </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-[#f4f1ec]/85 p-3 backdrop-blur-xl lg:left-64 xl:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-[#f4f1ec]/85 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:left-64 xl:hidden">
         <div className="mx-auto flex max-w-3xl items-center gap-2">
           <span className="hidden flex-1 truncate text-xs text-zinc-500 sm:block">
             {dirty ? "Unsaved changes" : "All changes saved"}

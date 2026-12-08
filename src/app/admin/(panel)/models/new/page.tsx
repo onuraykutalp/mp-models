@@ -33,7 +33,10 @@ export default async function NewModelPage({ searchParams }: PageProps<"/admin/m
       <ModelForm
         initial={{
           ...EMPTY_MODEL,
-          ...(division && { division: division.key, board: board?.key ?? division.boards[0] ?? "" }),
+          ...(division && {
+            division: division.key,
+            boards: board?.key ? [board.key] : division.boards[0] ? [division.boards[0]] : [],
+          }),
         }}
         suggestions={await getAppearanceSuggestions()}
       />

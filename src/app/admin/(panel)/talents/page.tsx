@@ -28,6 +28,7 @@ export default async function AdminTalentsPage({ searchParams }: PageProps<"/adm
       lastName: true,
       division: true,
       board: true,
+      boards: { select: { board: true } },
       coverImage: true,
       height: true,
       city: true,
@@ -39,7 +40,13 @@ export default async function AdminTalentsPage({ searchParams }: PageProps<"/adm
     },
   });
 
-  const counts = Object.fromEntries(talents.boards.map((b) => [b, models.filter((m) => m.board === b).length]));
+  const withBoards = models.map((m) => ({
+    ...m,
+    boardList: m.boards.length ? m.boards.map((b) => b.board) : m.board ? [m.board] : [],
+  }));
+  const counts = Object.fromEntries(
+    talents.boards.map((b) => [b, withBoards.filter((m) => m.boardList.includes(b)).length]),
+  );
 
   return (
     <>
@@ -77,8 +84,9 @@ export default async function AdminTalentsPage({ searchParams }: PageProps<"/adm
 
       <ModelsBoard
         scope="talents"
-        models={models.map(({ _count, updatedAt, ...m }) => ({
+        models={withBoards.map(({ _count, updatedAt, boards: _join, boardList, ...m }) => ({
           ...m,
+          boards: boardList,
           media: _count.images + _count.videos,
           updatedAt: updatedAt.toISOString(),
         }))}

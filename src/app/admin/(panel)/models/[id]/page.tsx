@@ -9,7 +9,8 @@ import { getAppearanceSuggestions } from "@/lib/admin";
 import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { mediaInclude } from "@/lib/queries";
-import { categoryLabel, fullName } from "@/lib/utils";
+import type { Board } from "@/types";
+import { categoryLabel, fullName, modelBoards } from "@/lib/utils";
 
 const getModel = (id: string) =>
   prisma.model.findUnique({
@@ -52,7 +53,11 @@ export default async function EditModelPage({ params }: PageProps<"/admin/models
           ) : undefined
         }
         title={fullName(model)}
-        description={`${categoryLabel(model)} · last updated ${model.updatedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}
+        description={`${categoryLabel({
+          division: model.division,
+          board: model.board,
+          boards: modelBoards({ board: model.board, boards: model.boards.map((b) => b.board) }),
+        })} · last updated ${model.updatedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}
       />
       <ModelJobsPanel
         modelId={model.id}
@@ -79,7 +84,7 @@ export default async function EditModelPage({ params }: PageProps<"/admin/models
           firstName: model.firstName,
           lastName: model.lastName,
           division: model.division,
-          board: model.board ?? "",
+          boards: modelBoards({ board: model.board, boards: model.boards.map((b) => b.board) }) as Board[],
           height: str(model.height),
           bust: str(model.bust),
           waist: str(model.waist),

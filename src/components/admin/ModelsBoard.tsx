@@ -7,7 +7,7 @@ import type { Board, Division } from "@/types";
 import { deleteModel, setModelFlag } from "@/app/admin/actions";
 import { IconEdit, IconEye, IconEyeOff, IconImage, IconSearch, IconStar, IconTrash, IconUsers } from "./icons";
 import { Notice } from "./ui";
-import { BOARDS, DIVISIONS, categoryLabel, cn, divisionInfo } from "@/lib/utils";
+import { BOARDS, DIVISIONS, categoryLabel, cn, divisionInfo, modelBoards } from "@/lib/utils";
 
 export interface BoardModel {
   id: string;
@@ -16,6 +16,7 @@ export interface BoardModel {
   lastName: string;
   division: Division;
   board: Board | null;
+  boards?: Board[];
   coverImage: string;
   height: number | null;
   city: string;
@@ -79,7 +80,7 @@ export function ModelsBoard({ models, scope = "models", initialCategory, initial
     const c: Record<string, number> = {};
     for (const m of models) {
       c[m.division] = (c[m.division] ?? 0) + 1;
-      if (m.board) c[`${m.division}:${m.board}`] = (c[`${m.division}:${m.board}`] ?? 0) + 1;
+      for (const b of modelBoards(m)) c[`${m.division}:${b}`] = (c[`${m.division}:${b}`] ?? 0) + 1;
     }
     return c;
   }, [models]);
@@ -89,7 +90,7 @@ export function ModelsBoard({ models, scope = "models", initialCategory, initial
     return models.filter(
       (m) =>
         (category === "ALL" || m.division === category) &&
-        (board === "ALL" || m.board === board) &&
+        (board === "ALL" || modelBoards(m).includes(board)) &&
         (status === "all" ||
           (status === "published" && m.published) ||
           (status === "draft" && !m.published) ||

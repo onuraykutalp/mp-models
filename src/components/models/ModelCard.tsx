@@ -31,7 +31,11 @@ export function ModelCard({
         ["Hips", model.hips ?? "—"],
       ]
     : [
-        ...(model.board ? [["Board", boardLabel(model.board)] as [string, string]] : []),
+        ...(model.boards?.length
+          ? [["Board", model.boards.map(boardLabel).join(", ")] as [string, string]]
+          : model.board
+            ? [["Board", boardLabel(model.board)] as [string, string]]
+            : []),
         ...(model.followers ? [["Followers", compactNumber(model.followers)] as [string, string]] : []),
         ["Based", model.city],
       ];
@@ -39,15 +43,18 @@ export function ModelCard({
   const location = model.location;
   const range = location ? stayRange(location) : null;
 
+  const boardText = model.boards?.length
+    ? model.boards.map(boardLabel).join(", ")
+    : model.board
+      ? boardLabel(model.board)
+      : null;
   const tag = showDivision
     ? categoryLabel(model)
-    : showBoard && model.board
-      ? boardLabel(model.board)
+    : showBoard && boardText
+      ? boardText
       : measured
         ? `${model.height} cm`
-        : model.board
-          ? boardLabel(model.board)
-          : model.city;
+        : boardText || model.city;
 
   return (
     <article className={cn("group relative", className)}>

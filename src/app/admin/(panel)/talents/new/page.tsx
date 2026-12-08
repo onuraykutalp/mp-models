@@ -31,7 +31,7 @@ export default async function NewTalentPage({ searchParams }: PageProps<"/admin/
         initial={{
           ...EMPTY_MODEL,
           division: "TALENTS",
-          board: selected,
+          boards: selected ? [selected] : [],
         }}
         suggestions={await getAppearanceSuggestions()}
       />

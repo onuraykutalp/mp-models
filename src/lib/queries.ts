@@ -1,5 +1,5 @@
 import type { Board, Division, Model, ModelLocation, Post } from "@/types";
-import { PLACEMENT, agencyToday } from "./utils";
+import { PLACEMENT, agencyToday, modelBoards } from "./utils";
 import { models as dummyModels } from "@/data/models";
 import { posts as dummyPosts } from "@/data/posts";
 
@@ -17,9 +17,10 @@ async function withFallback<T>(query: () => Promise<T>, fallback: () => T): Prom
 
 const db = async () => (await import("./prisma")).prisma;
 
-type DbModel = Omit<Model, "portfolio" | "snaps" | "videos" | "location"> & {
+type DbModel = Omit<Model, "portfolio" | "snaps" | "videos" | "location" | "boards"> & {
   images: { url: string; alt: string; kind: "PORTFOLIO" | "SNAP" }[];
   videos: { url: string; poster: string | null }[];
+  boards?: { board: Board }[];
   locationCountry?: string | null;
   locationCity?: string | null;
   locationFrom?: Date | null;
@@ -50,6 +51,7 @@ export const toModel = (m: DbModel): Model => ({
   lastName: m.lastName,
   division: m.division,
   board: m.board,
+  boards: modelBoards({ board: m.board, boards: m.boards?.map((b) => b.board) }),
   height: m.height,
   bust: m.bust,
   waist: m.waist,
@@ -87,12 +89,24 @@ const toPost = (p: Omit<Post, "publishedAt"> & { publishedAt: Date }): Post => (
 export const mediaInclude = {
   images: { orderBy: { order: "asc" as const } },
   videos: { orderBy: { order: "asc" as const } },
+  boards: true,
 };
+
+/** Match models that either have the board as primary or via the join table. */
+const onBoard = (board: Board) => ({
+  OR: [{ board }, { boards: { some: { board } } }],
+});
+
 export function getModels(division?: Division, board?: Board, placed = false): Promise<Model[]> {
   return withFallback(
     async () => {
       const rows = await (await db()).model.findMany({
-        where: { published: true, ...(division && { division }), ...(board && { board }), ...(placed && placedWhere()) },
+        where: {
+          published: true,
+          ...(division && { division }),
+          ...(board && onBoard(board)),
+          ...(placed && placedWhere()),
+        },
         include: mediaInclude,
         orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
       });
@@ -100,7 +114,10 @@ export function getModels(division?: Division, board?: Board, placed = false): P
     },
     () =>
       dummyModels.filter(
-        (m) => (!division || m.division === division) && (!board || m.board === board) && (!placed || isPlaced(m)),
+        (m) =>
+          (!division || m.division === division) &&
+          (!board || modelBoards(m).includes(board)) &&
+          (!placed || isPlaced(m)),
       ),
   );
 }
@@ -108,13 +125,17 @@ export function getModels(division?: Division, board?: Board, placed = false): P
 /**
  * Published counts per division, division+board and division placed in Turkey,
  * keyed "WOMEN", "WOMEN:NEW_FACES" and "WOMEN:PLACED".
+ * A model on multiple boards is counted once per board.
  */
 export function getBoardCounts(): Promise<Record<string, number>> {
-  const tally = (rows: { division: Division; board: Board | null; count: number }[], placed: { division: Division; count: number }[]) => {
+  const tally = (
+    rows: { division: Division; boards: Board[] }[],
+    placed: { division: Division; count: number }[],
+  ) => {
     const counts: Record<string, number> = {};
     for (const r of rows) {
-      counts[r.division] = (counts[r.division] ?? 0) + r.count;
-      if (r.board) counts[`${r.division}:${r.board}`] = (counts[`${r.division}:${r.board}`] ?? 0) + r.count;
+      counts[r.division] = (counts[r.division] ?? 0) + 1;
+      for (const board of r.boards) counts[`${r.division}:${board}`] = (counts[`${r.division}:${board}`] ?? 0) + 1;
     }
     for (const p of placed) counts[`${p.division}:PLACED`] = (counts[`${p.division}:PLACED`] ?? 0) + p.count;
     return counts;
@@ -122,18 +143,24 @@ export function getBoardCounts(): Promise<Record<string, number>> {
   return withFallback(
     async () => {
       const prisma = await db();
-      const [groups, placed] = await Promise.all([
-        prisma.model.groupBy({ by: ["division", "board"], where: { published: true }, _count: { _all: true } }),
+      const [models, placed] = await Promise.all([
+        prisma.model.findMany({
+          where: { published: true },
+          select: { division: true, board: true, boards: { select: { board: true } } },
+        }),
         prisma.model.groupBy({ by: ["division"], where: { published: true, ...placedWhere() }, _count: { _all: true } }),
       ]);
       return tally(
-        groups.map((g) => ({ division: g.division, board: g.board, count: g._count._all })),
+        models.map((m) => ({
+          division: m.division,
+          boards: modelBoards({ board: m.board, boards: m.boards.map((b) => b.board) }),
+        })),
         placed.map((g) => ({ division: g.division, count: g._count._all })),
       );
     },
     () =>
       tally(
-        dummyModels.map((m) => ({ division: m.division, board: m.board, count: 1 })),
+        dummyModels.map((m) => ({ division: m.division, boards: modelBoards(m) })),
         dummyModels.filter(isPlaced).map((m) => ({ division: m.division, count: 1 })),
       ),
   );
@@ -164,10 +191,18 @@ export function getModelBySlug(slug: string): Promise<Model | null> {
 }
 
 export function getRelatedModels(model: Model, limit = 4): Promise<Model[]> {
+  const boards = modelBoards(model);
   return withFallback(
     async () => {
       const rows = await (await db()).model.findMany({
-        where: { division: model.division, board: model.board, published: true, NOT: { slug: model.slug } },
+        where: {
+          division: model.division,
+          published: true,
+          NOT: { slug: model.slug },
+          ...(boards.length
+            ? { OR: boards.flatMap((board) => [{ board }, { boards: { some: { board } } }]) }
+            : {}),
+        },
         include: mediaInclude,
         take: limit,
       });
@@ -175,7 +210,12 @@ export function getRelatedModels(model: Model, limit = 4): Promise<Model[]> {
     },
     () =>
       dummyModels
-        .filter((m) => m.division === model.division && m.board === model.board && m.slug !== model.slug)
+        .filter(
+          (m) =>
+            m.division === model.division &&
+            m.slug !== model.slug &&
+            (!boards.length || modelBoards(m).some((b) => boards.includes(b))),
+        )
         .slice(0, limit),
   );
 }

@@ -30,6 +30,7 @@ export default async function AdminModelsPage({ searchParams }: PageProps<"/admi
       lastName: true,
       division: true,
       board: true,
+      boards: { select: { board: true } },
       coverImage: true,
       height: true,
       city: true,
@@ -55,8 +56,9 @@ export default async function AdminModelsPage({ searchParams }: PageProps<"/admi
       />
       <ModelsBoard
         scope="models"
-        models={models.map(({ _count, updatedAt, ...m }) => ({
+        models={models.map(({ _count, updatedAt, boards, ...m }) => ({
           ...m,
+          boards: boards.length ? boards.map((b) => b.board) : m.board ? [m.board] : [],
           media: _count.images + _count.videos,
           updatedAt: updatedAt.toISOString(),
         }))}

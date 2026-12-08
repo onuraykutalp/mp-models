@@ -176,7 +176,7 @@ const modelSchema = z
       .preprocess(blankToNull, z.string().trim().max(60, "Last name is too long.").nullable())
       .transform((v) => v ?? ""),
     division: z.enum(DIVISION_KEYS, { error: "Choose a category." }),
-    board: z.preprocess(blankToNull, z.enum(BOARD_KEYS, { error: "Choose a board." }).nullable()),
+    boards: jsonList(z.enum(BOARD_KEYS, { error: "Choose a board." })),
     height: measure("Height", 50, 230),
     bust: measure("Bust", 30, 200),
     waist: measure("Waist", 30, 200),
@@ -233,8 +233,13 @@ const modelSchema = z
   .superRefine((d, ctx) => {
     const info = divisionInfo(d.division);
     if (!info) return;
-    if (info.boards.length > 0 && (!d.board || !info.boards.includes(d.board))) {
-      ctx.addIssue({ code: "custom", path: ["board"], message: `Choose a ${info.label} board.` });
+    if (info.boards.length > 0) {
+      const unique = [...new Set(d.boards)];
+      if (!unique.length) {
+        ctx.addIssue({ code: "custom", path: ["boards"], message: `Choose at least one ${info.label} board.` });
+      } else if (unique.some((b) => !info.boards.includes(b))) {
+        ctx.addIssue({ code: "custom", path: ["boards"], message: `Choose a ${info.label} board.` });
+      }
     }
     const hasStay = d.locationFrom || d.locationTo;
     if (!d.locationCountry && hasStay) {
@@ -244,12 +249,17 @@ const modelSchema = z
       ctx.addIssue({ code: "custom", path: ["locationTo"], message: "End date can't be before the start date." });
     }
   })
-  .transform((d) => ({
-    ...d,
-    board: divisionInfo(d.division).boards.length ? d.board : null,
-    locationFrom: d.locationFrom ? new Date(`${d.locationFrom}T00:00:00Z`) : null,
-    locationTo: d.locationTo ? new Date(`${d.locationTo}T00:00:00Z`) : null,
-  }));
+  .transform((d) => {
+    const info = divisionInfo(d.division);
+    const boards = info.boards.length ? [...new Set(d.boards)].filter((b) => info.boards.includes(b)) : [];
+    return {
+      ...d,
+      boards,
+      board: boards[0] ?? null,
+      locationFrom: d.locationFrom ? new Date(`${d.locationFrom}T00:00:00Z`) : null,
+      locationTo: d.locationTo ? new Date(`${d.locationTo}T00:00:00Z`) : null,
+    };
+  });
 
 async function uniqueSlug(base: string, excludeId?: string) {
   const taken = new Set(
@@ -279,7 +289,7 @@ export async function saveModel(id: string | null, _prev: FormState, fd: FormDat
     return { status: "error", message: "Please fix the highlighted fields.", errors: fieldErrors(parsed.error) };
   }
 
-  const { portfolio, snaps, videos, ...fields } = parsed.data;
+  const { portfolio, snaps, videos, boards, ...fields } = parsed.data;
   const name = `${fields.firstName} ${fields.lastName}`.trim();
   const existing = id ? await prisma.model.findUnique({ where: { id }, include: { images: true, videos: true } }) : null;
   if (id && !existing) return { status: "error", message: "This model no longer exists." };
@@ -302,18 +312,20 @@ export async function saveModel(id: string | null, _prev: FormState, fd: FormDat
       })),
     },
   };
+  const boardLinks = { create: boards.map((board) => ({ board })) };
   const data = { ...fields, slug, coverImage: portfolio[0] };
 
   if (existing) {
     await prisma.$transaction([
       prisma.modelImage.deleteMany({ where: { modelId: existing.id } }),
       prisma.modelVideo.deleteMany({ where: { modelId: existing.id } }),
-      prisma.model.update({ where: { id: existing.id }, data: { ...data, ...media } }),
+      prisma.modelBoard.deleteMany({ where: { modelId: existing.id } }),
+      prisma.model.update({ where: { id: existing.id }, data: { ...data, ...media, boards: boardLinks } }),
     ]);
     const kept = new Set([...portfolio, ...snaps, ...videos, fields.portfolioPdf]);
     await deleteUploads(mediaUrls(existing).filter((url) => !kept.has(url)));
   } else {
-    await prisma.model.create({ data: { ...data, ...media } });
+    await prisma.model.create({ data: { ...data, ...media, boards: boardLinks } });
   }
 
   revalidatePath("/", "layout");

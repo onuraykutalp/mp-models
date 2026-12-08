@@ -4,7 +4,8 @@ export interface ModelFormValues {
   firstName: string;
   lastName: string;
   division: Division;
-  board: Board | "";
+  /** One or more boards within the division. Order matters — the first is the primary board. */
+  boards: Board[];
   height: string;
   bust: string;
   waist: string;
@@ -37,7 +38,7 @@ export const EMPTY_MODEL: ModelFormValues = {
   firstName: "",
   lastName: "",
   division: "WOMEN",
-  board: "MAINBOARD",
+  boards: ["MAINBOARD"],
   height: "",
   bust: "",
   waist: "",

@@ -211,9 +211,19 @@ export const agencyToday = () =>
     new Date(),
   );
 
-/** e.g. "Women · New Faces", or just "Kids" when the division has no boards. */
-export const categoryLabel = (m: { division: Division; board: Board | null }) =>
-  m.board ? `${divisionLabel(m.division)} · ${boardLabel(m.board)}` : divisionLabel(m.division);
+/** Boards a model belongs to — prefers the multi-board list, falls back to the primary `board`. */
+export const modelBoards = (m: { board: Board | null; boards?: Board[] | null }): Board[] => {
+  if (m.boards?.length) return m.boards;
+  return m.board ? [m.board] : [];
+};
+
+/** e.g. "Women · New Faces, In Town Turkey", or just "Kids" when the division has no boards. */
+export const categoryLabel = (m: { division: Division; board: Board | null; boards?: Board[] | null }) => {
+  const boards = modelBoards(m);
+  return boards.length
+    ? `${divisionLabel(m.division)} · ${boards.map(boardLabel).join(", ")}`
+    : divisionLabel(m.division);
+};
 
 export const compactNumber = (n: number) =>
   new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);

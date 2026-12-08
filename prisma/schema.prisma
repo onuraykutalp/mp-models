@@ -82,6 +82,8 @@ model Model {
   published   Boolean      @default(true)
   images      ModelImage[]
   videos      ModelVideo[]
+  /// Extra boards this model also appears on (in addition to the primary `board`).
+  boards      ModelBoard[]
   bookings    BookingRequest[]
   jobTypes    JobTypeModel[]
   jobs        ModelJob[]
@@ -92,6 +94,16 @@ model Model {
   @@index([locationCountry])
   @@index([featured])
   @@index([published])
+}
+
+/// Many-to-many: a model can sit on several boards within its division.
+model ModelBoard {
+  modelId String
+  board   Board
+  model   Model @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@id([modelId, board])
+  @@index([board])
 }
 
 /// Booked work for a model — shown on the admin calendar.

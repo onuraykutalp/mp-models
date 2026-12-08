@@ -101,10 +101,12 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
     e.preventDefault();
     const fd = new FormData();
     for (const [key, value] of Object.entries(values)) {
+      if (key === "boards") continue;
       if (typeof value === "boolean") {
         if (value) fd.set(key, "true");
       } else if (typeof value === "string") fd.set(key, value);
     }
+    fd.set("boards", JSON.stringify(values.boards));
     fd.set("portfolio", JSON.stringify(portfolio));
     fd.set("snaps", JSON.stringify(snaps));
     fd.set("videos", JSON.stringify(videos));
@@ -126,17 +128,34 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
     if (lockDivision && key !== lockDivision) return;
     const next = divisionInfo(key);
     set("division", key);
-    if (!values.board || !next.boards.includes(values.board)) set("board", next.boards[0] ?? "");
+    const kept = values.boards.filter((b) => next.boards.includes(b));
+    set("boards", kept.length ? kept : next.boards[0] ? [next.boards[0]] : []);
   };
 
+  const toggleBoard = (board: Board) => {
+    markEdited("boards");
+    setValues((v) => {
+      const has = v.boards.includes(board);
+      if (has) {
+        // Keep at least one board selected when the division requires boards.
+        if (v.boards.length <= 1) return v;
+        return { ...v, boards: v.boards.filter((b) => b !== board) };
+      }
+      return { ...v, boards: [...v.boards, board] };
+    });
+  };
+
+  const primaryBoard = values.boards[0];
   const chestLabel = values.division === "MEN" ? "Chest" : "Bust";
   const name = `${values.firstName} ${values.lastName}`.trim();
   const heightNumber = Number(values.height);
   const followersNumber = Number(values.followers);
-  const category = values.board ? `${division.label} · ${BOARDS[values.board].label}` : division.label;
+  const category = values.boards.length
+    ? `${division.label} · ${values.boards.map((b) => BOARDS[b].label).join(", ")}`
+    : division.label;
   const previewStats: [string, string][] = isTalent
     ? [
-        ["Board", values.board ? BOARDS[values.board].label : "—"],
+        ["Board", values.boards.length ? values.boards.map((b) => BOARDS[b].label).join(", ") : "—"],
         ["Followers", followersNumber > 0 ? compactNumber(followersNumber) : "—"],
         ["Country", values.nationality || "—"],
       ]
@@ -191,22 +210,34 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
 
               {division.boards.length > 0 && (
                 <fieldset className="sm:col-span-2">
-                  <legend className="admin-label">{isTalent ? "Talent category" : `${division.label} board`}</legend>
+                  <legend className="admin-label">
+                    {isTalent ? "Talent categories" : `${division.label} boards`}
+                  </legend>
                   <div className="flex flex-wrap gap-2">
                     {division.boards.map((b) => (
                       <PillOption
                         key={b}
-                        name="board"
+                        name="boards"
                         value={b}
-                        checked={values.board === b}
-                        onChange={() => set("board", b)}
+                        type="checkbox"
+                        checked={values.boards.includes(b)}
+                        onChange={() => toggleBoard(b)}
                         className="h-9 px-4 text-xs"
                       >
                         {BOARDS[b].label}
                       </PillOption>
                     ))}
                   </div>
-                  <FieldMessage error={errors.board} hint={values.board ? BOARDS[values.board].description : undefined} />
+                  <FieldMessage
+                    error={errors.boards}
+                    hint={
+                      values.boards.length > 1
+                        ? `Appears on ${values.boards.length} boards. First selected is the primary label.`
+                        : primaryBoard
+                          ? BOARDS[primaryBoard].description
+                          : "Select one or more boards."
+                    }
+                  />
                 </fieldset>
               )}
 
@@ -251,7 +282,7 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
             title={isTalent ? "Social, reach & specialties" : "Social & reach"}
             description={
               isTalent
-                ? (values.board && TALENT_SOCIAL_HINTS[values.board]) ||
+                ? (primaryBoard && TALENT_SOCIAL_HINTS[primaryBoard]) ||
                   "Handles, audience and expertise shown on the talent page."
                 : "Social handles shown on the model page."
             }
@@ -267,7 +298,7 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
                 hint={
                   followersNumber > 0
                     ? `Shown as ${compactNumber(followersNumber)}`
-                    : values.board === "INFLUENCER" || values.board === "UGC_CREATOR"
+                    : primaryBoard === "INFLUENCER" || primaryBoard === "UGC_CREATOR"
                       ? "Recommended for influencers and UGC creators"
                       : "Optional — total audience"
                 }
@@ -278,14 +309,14 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
                 type="url"
                 inputMode="url"
                 placeholder="portfolio.com"
-                hint={values.board === "PHOTOGRAPHER" ? "Recommended for photographers" : "Optional"}
+                hint={primaryBoard === "PHOTOGRAPHER" ? "Recommended for photographers" : "Optional"}
                 {...input("website")}
               />
               {isTalent && (
                 <div className="sm:col-span-2">
                   <Field
                     label="Specialties"
-                    placeholder={BOARD_SPECIALTY_HINTS[values.board || "INFLUENCER"] ?? "Editorial, Campaign"}
+                    placeholder={BOARD_SPECIALTY_HINTS[primaryBoard || "INFLUENCER"] ?? "Editorial, Campaign"}
                     hint="Comma separated, e.g. Editorial, Bridal, Runway"
                     {...input("specialties")}
                   />
@@ -502,7 +533,7 @@ export function ModelForm({ id, slug, lockDivision, initial, suggestions }: Mode
             onChange={(next) => { markEdited("videos"); setVideos(next); }}
             title="Videos"
             description={
-              values.board === "DANCER"
+              primaryBoard === "DANCER"
                 ? "Showreel and performance clips — recommended for dancers. Upload a file or paste a link."
                 : isTalent
                   ? "Intro, campaign or showreel videos. Upload a file or paste a link."
@@ -659,6 +690,7 @@ function PillOption({
   onChange,
   className,
   children,
+  type = "radio",
 }: {
   name: string;
   value: string;
@@ -666,6 +698,7 @@ function PillOption({
   onChange: () => void;
   className?: string;
   children: ReactNode;
+  type?: "radio" | "checkbox";
 }) {
   return (
     <label
@@ -678,7 +711,7 @@ function PillOption({
         className,
       )}
     >
-      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
+      <input type={type} name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
       {children}
     </label>
   );

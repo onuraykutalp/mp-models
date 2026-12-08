@@ -29,7 +29,10 @@ export interface Model {
   firstName: string;
   lastName: string;
   division: Division;
+  /** Primary board (first selected). Kept for display shortcuts. */
   board: Board | null;
+  /** All boards this model appears on within its division. */
+  boards: Board[];
   /** Measurements are always set for models; talents may leave them empty. */
   height: number | null;
   bust: number | null;

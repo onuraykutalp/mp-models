@@ -25,13 +25,15 @@ async function main() {
   await prisma.bookingRequest.deleteMany();
   await prisma.modelImage.deleteMany();
   await prisma.modelVideo.deleteMany();
+  await prisma.modelBoard.deleteMany();
   await prisma.model.deleteMany();
   await prisma.post.deleteMany();
 
-  for (const { portfolio, snaps, videos, ...model } of models) {
+  for (const { portfolio, snaps, videos, boards, location: _location, ...model } of models) {
     await prisma.model.create({
       data: {
         ...model,
+        boards: boards.length ? { create: boards.map((board) => ({ board })) } : undefined,
         images: {
           create: [
             ...portfolio.map((img, order) => ({ ...img, order, kind: "PORTFOLIO" as const })),
